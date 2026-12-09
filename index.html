@@ -170,7 +170,7 @@
       line-height: 1.2;
     }
 
-    /* コートコンテナ（空き領域いっぱいにフィット） */
+    /* コートコンテナ */
     .stage {
       flex: 1 1 auto;
       min-height: 0;
@@ -229,7 +229,6 @@
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
 
-    /* コート内の補助ライン */
     .court::before {
       content: "";
       position: absolute;
@@ -315,7 +314,6 @@
     .zone[data-col="left"] .zone-dot { left: 8px; }
     .zone[data-col="right"] .zone-dot { right: 8px; }
 
-    /* 無効化エリア */
     .zone.disabled {
       background: rgba(15, 23, 42, 0.62);
       opacity: 0.45;
@@ -325,7 +323,6 @@
       box-shadow: none;
     }
 
-    /* 発光状態 */
     .zone.lit {
       background: radial-gradient(circle at center, #ffffff 0%, #fef08a 38%, #facc15 72%, #eab308 100%);
       box-shadow: inset 0 0 28px #ffffff, 0 0 32px var(--accent-glow);
@@ -359,7 +356,7 @@
       100% { transform: scale(1.25); opacity: 0; }
     }
 
-    /* カウントダウン・休憩オーバーレイ */
+    /* オーバーレイ */
     .overlay {
       position: absolute;
       inset: 0;
@@ -394,7 +391,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* 下部コントロールバー */
+    /* 下部コントロール */
     .controls {
       flex: 0 0 auto;
       padding: 6px 12px 10px;
@@ -479,7 +476,6 @@
       transform: scale(0.98);
     }
 
-    /* トレーニング中はプリセットを隠してコートをさらに広く */
     body.is-running .presets {
       display: none;
     }
@@ -789,12 +785,13 @@
 
         <div class="setting-row" style="margin-top:8px;">
           <span class="setting-label">セット間の休憩</span>
-          <span class="setting-val" id="restVal">15秒</span>
+          <span class="setting-val" id="restVal">10秒</span>
         </div>
-        <input id="restRange" type="range" min="5" max="60" step="5" value="15" />
+        <input id="restRange" type="range" min="5" max="60" step="5" value="10" />
       </div>
 
       <p class="hint-text">
+        ※ 変更した設定は端末に自動保存されます。<br>
         ※ 待機中にコートの各エリアをタップすると、そのエリアの有効／無効を切り替えられます。<br>
         ※ iPhoneで音が出ない場合は、本体側面の消音スイッチ（マナーモード）を解除してください。
       </p>
@@ -803,7 +800,9 @@
 
   <script>
     (() => {
-      // ===== 状態管理 =====
+      const STORAGE_KEY = 'badminton_trainer_settings_v1';
+
+      // ===== 状態管理（デフォルト値） =====
       const state = {
         mode: 'time',          // 'time' | 'reps'
         duration: 30,          // 秒
@@ -812,9 +811,9 @@
         jitter: true,
         noRepeat: true,
         sets: 3,
-        rest: 15,
+        rest: 10,              // デフォルト10秒
         sound: true,
-        sizeMode: 0,           // 0:自動(1.0), 1:小(0.76), 2:中(0.88), 3:大(1.0)
+        sizeMode: 0,           // 0:自動, 1:小, 2:中, 3:大
         enabledZones: [true, true, true, true, true, true],
 
         running: false,
@@ -832,6 +831,12 @@
         { label: 'サイズ: 中', scale: 0.88 },
         { label: 'サイズ: 大', scale: 1.0 }
       ];
+
+      const presets = {
+        basic: { interval: 2.5, jitter: false },
+        reaction: { interval: 1.5, jitter: true },
+        hard: { interval: 1.0, jitter: true }
+      };
 
       // ===== DOM要素 =====
       const stage = document.getElementById('stage');
@@ -872,9 +877,93 @@
       const restVal = document.getElementById('restVal');
       const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
 
+      // ===== 設定の保存・復元 =====
+      function saveSettings() {
+        try {
+          const payload = {
+            mode: state.mode,
+            duration: state.duration,
+            reps: state.reps,
+            interval: state.interval,
+            jitter: state.jitter,
+            noRepeat: state.noRepeat,
+            sets: state.sets,
+            rest: state.rest,
+            sound: state.sound,
+            sizeMode: state.sizeMode,
+            enabledZones: state.enabledZones
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (_) {}
+      }
+
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (saved.mode === 'time' || saved.mode === 'reps') state.mode = saved.mode;
+          if (typeof saved.duration === 'number') state.duration = saved.duration;
+          if (typeof saved.reps === 'number') state.reps = saved.reps;
+          if (typeof saved.interval === 'number') state.interval = saved.interval;
+          if (typeof saved.jitter === 'boolean') state.jitter = saved.jitter;
+          if (typeof saved.noRepeat === 'boolean') state.noRepeat = saved.noRepeat;
+          if (typeof saved.sets === 'number') state.sets = saved.sets;
+          if (typeof saved.rest === 'number') state.rest = saved.rest;
+          if (typeof saved.sound === 'boolean') state.sound = saved.sound;
+          if (typeof saved.sizeMode === 'number' && sizePresets[saved.sizeMode]) state.sizeMode = saved.sizeMode;
+          if (Array.isArray(saved.enabledZones) && saved.enabledZones.length === 6 && saved.enabledZones.some(Boolean)) {
+            state.enabledZones = saved.enabledZones.map(Boolean);
+          }
+        } catch (_) {}
+      }
+
+      function syncUIFromState() {
+        modeTimeBtn.classList.toggle('active', state.mode === 'time');
+        modeRepsBtn.classList.toggle('active', state.mode === 'reps');
+        timeGroup.style.display = state.mode === 'time' ? '' : 'none';
+        repsGroup.style.display = state.mode === 'reps' ? '' : 'none';
+
+        durationRange.value = state.duration;
+        durationVal.textContent = `${state.duration}秒`;
+
+        repsRange.value = state.reps;
+        repsVal.textContent = `${state.reps}回`;
+
+        intervalRange.value = state.interval;
+        intervalVal.textContent = `${state.interval.toFixed(1)}秒`;
+
+        jitterToggle.checked = state.jitter;
+        noRepeatToggle.checked = state.noRepeat;
+
+        setsRange.value = state.sets;
+        setsVal.textContent = `${state.sets}セット`;
+
+        restRange.value = state.rest;
+        restVal.textContent = `${state.rest}秒`;
+
+        soundBtn.textContent = state.sound ? '🔊 ON' : '🔇 OFF';
+        soundBtn.classList.toggle('active', state.sound);
+
+        sizeBtn.textContent = sizePresets[state.sizeMode].label;
+
+        zones.forEach((zone, idx) => {
+          zone.classList.toggle('disabled', !state.enabledZones[idx]);
+        });
+
+        presetBtns.forEach(btn => {
+          const p = presets[btn.dataset.preset];
+          const matched = Math.abs(state.interval - p.interval) < 0.01 && state.jitter === p.jitter;
+          btn.classList.toggle('selected', matched);
+        });
+
+        updateHUD();
+        fitCourt();
+      }
+
       // ===== Web Audio API（iOS Safari対応） =====
       let audioCtx = null;
-      const zoneFreqs = [880, 932, 659, 698, 493, 523]; // 前＝高音、中＝中音、後＝低音
+      const zoneFreqs = [880, 932, 659, 698, 493, 523];
 
       function unlockAudio() {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -885,7 +974,6 @@
         if (audioCtx.state === 'suspended') {
           audioCtx.resume();
         }
-        // iOS Safari用の無音バッファ再生でロック解除
         try {
           const buf = audioCtx.createBuffer(1, 1, 22050);
           const src = audioCtx.createBufferSource();
@@ -942,14 +1030,13 @@
         }
       });
 
-      // ===== コート自動フィット計算（絶対に見切れない） =====
+      // ===== コート自動フィット計算 =====
       function fitCourt() {
         const padX = 20;
         const padY = 14;
         const availW = Math.max(120, stage.clientWidth - padX);
         const availH = Math.max(160, stage.clientHeight - padY);
 
-        // バドミントンハーフコートの見やすい縦横比（幅 : 高さ = 0.80 : 1）
         const ratio = 0.80;
         let targetW = availW;
         let targetH = targetW / ratio;
@@ -1191,6 +1278,7 @@
           if (state.enabledZones[id] && activeCount <= 1) return;
           state.enabledZones[id] = !state.enabledZones[id];
           zone.classList.toggle('disabled', !state.enabledZones[id]);
+          saveSettings();
         });
       });
 
@@ -1199,16 +1287,17 @@
         state.sound = !state.sound;
         soundBtn.textContent = state.sound ? '🔊 ON' : '🔇 OFF';
         soundBtn.classList.toggle('active', state.sound);
+        saveSettings();
         if (state.sound) playTone(880, 0.08, 'sine', 0.2);
       });
 
       sizeBtn.addEventListener('click', () => {
         state.sizeMode = (state.sizeMode + 1) % sizePresets.length;
         sizeBtn.textContent = sizePresets[state.sizeMode].label;
+        saveSettings();
         fitCourt();
       });
 
-      // ドロワー開閉
       settingsBtn.addEventListener('click', () => {
         if (state.running) stopTraining(false);
         drawerBackdrop.classList.add('open');
@@ -1218,13 +1307,13 @@
         if (e.target === drawerBackdrop) drawerBackdrop.classList.remove('open');
       });
 
-      // 設定入力
       function setMode(mode) {
         state.mode = mode;
         modeTimeBtn.classList.toggle('active', mode === 'time');
         modeRepsBtn.classList.toggle('active', mode === 'reps');
         timeGroup.style.display = mode === 'time' ? '' : 'none';
         repsGroup.style.display = mode === 'reps' ? '' : 'none';
+        saveSettings();
         updateHUD();
       }
       modeTimeBtn.addEventListener('click', () => setMode('time'));
@@ -1233,12 +1322,14 @@
       durationRange.addEventListener('input', () => {
         state.duration = Number(durationRange.value);
         durationVal.textContent = `${state.duration}秒`;
+        saveSettings();
         updateHUD();
       });
 
       repsRange.addEventListener('input', () => {
         state.reps = Number(repsRange.value);
         repsVal.textContent = `${state.reps}回`;
+        saveSettings();
         updateHUD();
       });
 
@@ -1246,34 +1337,32 @@
         state.interval = Number(intervalRange.value);
         intervalVal.textContent = `${state.interval.toFixed(1)}秒`;
         presetBtns.forEach(b => b.classList.remove('selected'));
+        saveSettings();
       });
 
       jitterToggle.addEventListener('change', () => {
         state.jitter = jitterToggle.checked;
         presetBtns.forEach(b => b.classList.remove('selected'));
+        saveSettings();
       });
 
       noRepeatToggle.addEventListener('change', () => {
         state.noRepeat = noRepeatToggle.checked;
+        saveSettings();
       });
 
       setsRange.addEventListener('input', () => {
         state.sets = Number(setsRange.value);
         setsVal.textContent = `${state.sets}セット`;
+        saveSettings();
         updateHUD();
       });
 
       restRange.addEventListener('input', () => {
         state.rest = Number(restRange.value);
         restVal.textContent = `${state.rest}秒`;
+        saveSettings();
       });
-
-      // プリセット
-      const presets = {
-        basic: { interval: 2.5, jitter: false },
-        reaction: { interval: 1.5, jitter: true },
-        hard: { interval: 1.0, jitter: true }
-      };
 
       presetBtns.forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1284,12 +1373,13 @@
           intervalVal.textContent = `${p.interval.toFixed(1)}秒`;
           jitterToggle.checked = p.jitter;
           presetBtns.forEach(b => b.classList.toggle('selected', b === btn));
+          saveSettings();
         });
       });
 
-      // 初期化
-      updateHUD();
-      fitCourt();
+      // 初期化：保存済み設定を読み込んでUIに反映
+      loadSettings();
+      syncUIFromState();
     })();
   </script>
 
