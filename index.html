@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>抜重・リアクショントレーナー</title>
+
+  <!-- PWA設定（Android / 共通） -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <!-- PWA設定（iPhone / iPad Safari用） -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="抜重トレーナー" />
+  <link rel="apple-touch-icon" href="./icon-512.png" />
+
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #131c31;
+      --panel-border: rgba(148, 163, 184, 0.18);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --court-bg: #14532d;
+      --court-bg-dark: #0f3d21;
+      --line: rgba(255, 255, 255, 0.78);
+      --accent: #facc15;
+      --accent-glow: rgba(250, 204, 21, 0.85);
+      --primary: #22c55e;
+      --danger: #ef4444;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+      touch-action: manipulation;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100dvh;
+      padding-top: var(--safe-top);
+      padding-bottom: var(--safe-bottom);
+      padding-left: var(--safe-left);
+      padding-right: var(--safe-right);
+    }
+
+    /* ヘッダー */
+    .header {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(15, 23, 42, 0.9);
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #facc15, #f59e0b);
+      color: #0f172a;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .btn-pill:active {
+      transform: scale(0.96);
+    }
+
+    .btn-pill.active {
+      border-color: rgba(250, 204, 21, 0.6);
+      color: var(--accent);
+    }
+
+    /* ステータスHUD */
+    .hud {
+      flex: 0 0 auto;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 6px 12px 2px;
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .hud-card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 5px 8px;
+      text-align: center;
+    }
+
+    .hud-label {
+      font-size: 10px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .hud-value {
+      font-size: 16px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    /* コートコンテナ（空き領域いっぱいにフィット） */
+    .stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 12px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .court-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .net-bar {
+      width: 100%;
+      height: 18px;
+      margin-bottom: 4px;
+      border-radius: 4px;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(226, 232, 240, 0.22) 0px,
+        rgba(226, 232, 240, 0.22) 4px,
+        rgba(15, 23, 42, 0.6) 4px,
+        rgba(15, 23, 42, 0.6) 8px
+      );
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: #e2e8f0;
+      flex-shrink: 0;
+    }
+
+    .court {
+      position: relative;
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
+      background: linear-gradient(180deg, var(--court-bg) 0%, var(--court-bg-dark) 100%);
+      border: 3px solid var(--line);
+      border-radius: 8px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: repeat(3, minmax(0, 1fr));
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    /* コート内の補助ライン */
+    .court::before {
+      content: "";
+      position: absolute;
+      inset: 0 6%;
+      border-left: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-right: 1.5px solid rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .home-marker {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      transform: translate(-50%, -50%);
+      z-index: 4;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .home-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.9);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.9);
+    }
+
+    .home-label {
+      font-size: 9px;
+      font-weight: 800;
+      background: rgba(15, 23, 42, 0.78);
+      color: #e0f2fe;
+      padding: 1px 5px;
+      border-radius: 4px;
+      letter-spacing: 0.06em;
+    }
+
+    /* 6分割エリア */
+    .zone {
+      position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.08s ease, box-shadow 0.08s ease, opacity 0.15s ease;
+      z-index: 2;
+      min-height: 0;
+    }
+
+    .zone-name {
+      font-size: clamp(16px, 4.2vw, 26px);
+      font-weight: 900;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+      z-index: 3;
+    }
+
+    .zone-sub {
+      font-size: clamp(9px, 2vw, 12px);
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.62);
+      letter-spacing: 0.06em;
+      z-index: 3;
+    }
+
+    .zone-dot {
+      position: absolute;
+      top: 8px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 6px #4ade80;
+      z-index: 3;
+    }
+    .zone[data-col="left"] .zone-dot { left: 8px; }
+    .zone[data-col="right"] .zone-dot { right: 8px; }
+
+    /* 無効化エリア */
+    .zone.disabled {
+      background: rgba(15, 23, 42, 0.62);
+      opacity: 0.45;
+    }
+    .zone.disabled .zone-dot {
+      background: #64748b;
+      box-shadow: none;
+    }
+
+    /* 発光状態 */
+    .zone.lit {
+      background: radial-gradient(circle at center, #ffffff 0%, #fef08a 38%, #facc15 72%, #eab308 100%);
+      box-shadow: inset 0 0 28px #ffffff, 0 0 32px var(--accent-glow);
+      z-index: 5;
+    }
+
+    .zone.lit .zone-name {
+      color: #0f172a;
+      text-shadow: none;
+      transform: scale(1.12);
+    }
+
+    .zone.lit .zone-sub {
+      color: #1e293b;
+    }
+
+    .zone.lit::after {
+      content: "";
+      position: absolute;
+      width: 68%;
+      aspect-ratio: 1 / 1;
+      max-height: 80%;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.9);
+      animation: pulseRing 0.45s ease-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.65); opacity: 1; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+
+    /* カウントダウン・休憩オーバーレイ */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 17, 32, 0.72);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      text-align: center;
+      padding: 16px;
+    }
+
+    .overlay.show {
+      display: flex;
+    }
+
+    .overlay-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .overlay-num {
+      font-size: 64px;
+      font-weight: 900;
+      line-height: 1;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 下部コントロールバー */
+    .controls {
+      flex: 0 0 auto;
+      padding: 6px 12px 10px;
+      background: rgba(15, 23, 42, 0.94);
+      border-top: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .controls-inner {
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .preset-btn {
+      appearance: none;
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 4px;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .preset-btn.selected {
+      border-color: var(--accent);
+      background: rgba(250, 204, 21, 0.14);
+    }
+
+    .preset-title {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .preset-desc {
+      display: block;
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-main {
+      flex: 1;
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      color: #0f172a;
+      background: linear-gradient(135deg, #4ade80, #22c55e);
+      box-shadow: 0 4px 14px rgba(34, 197, 94, 0.35);
+    }
+
+    .btn-main.running {
+      color: #ffffff;
+      background: linear-gradient(135deg, #f87171, #ef4444);
+      box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35);
+    }
+
+    .btn-main:active {
+      transform: scale(0.98);
+    }
+
+    /* トレーニング中はプリセットを隠してコートをさらに広く */
+    body.is-running .presets {
+      display: none;
+    }
+
+    /* 設定ドロワー */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .drawer-backdrop.open {
+      display: flex;
+    }
+
+    .drawer {
+      width: 100%;
+      max-width: 560px;
+      max-height: 85dvh;
+      background: #0f172a;
+      border-top: 1px solid var(--panel-border);
+      border-radius: 18px 18px 0 0;
+      padding: 16px 16px calc(18px + var(--safe-bottom));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .drawer-title {
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .setting-group {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .setting-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .setting-label {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .setting-val {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 28px;
+    }
+
+    .seg-control {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 1px solid var(--panel-border);
+      background: #0b1120;
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: rgba(250, 204, 21, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .toggle {
+      width: 46px;
+      height: 26px;
+      appearance: none;
+      background: #334155;
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      outline: none;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+
+    .toggle::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.2s;
+    }
+
+    .toggle:checked {
+      background: var(--primary);
+    }
+
+    .toggle:checked::after {
+      transform: translateX(20px);
+    }
+
+    .hint-text {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin: 6px 0 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- ヘッダー -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div class="brand-title">抜重・リアクショントレーナー</div>
+      </div>
+      <div class="header-actions">
+        <button id="sizeBtn" class="btn-pill" type="button" title="コートサイズ調整">サイズ: 自動</button>
+        <button id="soundBtn" class="btn-pill active" type="button">🔊 ON</button>
+        <button id="settingsBtn" class="btn-pill" type="button">⚙ 設定</button>
+      </div>
+    </header>
+
+    <!-- HUD -->
+    <section class="hud" aria-label="ステータス">
+      <div class="hud-card">
+        <div class="hud-label" id="hudPrimaryLabel">残り時間</div>
+        <div class="hud-value" id="hudPrimaryValue">00:30</div>
+      </div>
+      <div class="hud-card">
+        <div class="hud-label">セット</div>
+        <div class="hud-value" id="hudSetValue">1 / 3</div>
+      </div>
+      <div class="hud-card">
+        <div class="hud-label">点灯回数</div>
+        <div class="hud-value" id="hudCountValue">0</div>
+      </div>
+    </section>
+
+    <!-- コート表示エリア -->
+    <main class="stage" id="stage">
+      <div class="court-wrapper" id="courtWrapper">
+        <div class="net-bar">NET / ネット側</div>
+        <div class="court" id="court">
+          <div class="zone" data-id="0" data-col="left">
+            <span class="zone-dot"></span>
+            <span class="zone-name">前左</span>
+            <span class="zone-sub">FRONT-L</span>
+          </div>
+          <div class="zone" data-id="1" data-col="right">
+            <span class="zone-dot"></span>
+            <span class="zone-name">前右</span>
+            <span class="zone-sub">FRONT-R</span>
+          </div>
+          <div class="zone" data-id="2" data-col="left">
+            <span class="zone-dot"></span>
+            <span class="zone-name">中左</span>
+            <span class="zone-sub">MID-L</span>
+          </div>
+          <div class="zone" data-id="3" data-col="right">
+            <span class="zone-dot"></span>
+            <span class="zone-name">中右</span>
+            <span class="zone-sub">MID-R</span>
+          </div>
+          <div class="zone" data-id="4" data-col="left">
+            <span class="zone-dot"></span>
+            <span class="zone-name">後左</span>
+            <span class="zone-sub">BACK-L</span>
+          </div>
+          <div class="zone" data-id="5" data-col="right">
+            <span class="zone-dot"></span>
+            <span class="zone-name">後右</span>
+            <span class="zone-sub">BACK-R</span>
+          </div>
+
+          <div class="home-marker">
+            <div class="home-dot"></div>
+            <div class="home-label">HOME</div>
+          </div>
+
+          <div class="overlay" id="overlay">
+            <div class="overlay-title" id="overlayTitle">準備してください</div>
+            <div class="overlay-num" id="overlayNum">3</div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 下部操作エリア -->
+    <footer class="controls">
+      <div class="controls-inner">
+        <div class="presets">
+          <button class="preset-btn" data-preset="basic" type="button">
+            <span class="preset-title">基礎フォーム</span>
+            <span class="preset-desc">2.5秒 / 揺らぎOFF</span>
+          </button>
+          <button class="preset-btn selected" data-preset="reaction" type="button">
+            <span class="preset-title">抜重反応</span>
+            <span class="preset-desc">1.5秒 / ±0.3秒</span>
+          </button>
+          <button class="preset-btn" data-preset="hard" type="button">
+            <span class="preset-title">追い込み</span>
+            <span class="preset-desc">1.0秒 / ±0.3秒</span>
+          </button>
+        </div>
+        <div class="action-row">
+          <button id="startBtn" class="btn-main" type="button">トレーニング開始</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 設定ドロワー -->
+  <div class="drawer-backdrop" id="drawerBackdrop">
+    <div class="drawer" role="dialog" aria-label="詳細設定">
+      <div class="drawer-head">
+        <div class="drawer-title">トレーニング設定</div>
+        <button id="closeDrawerBtn" class="btn-pill" type="button">✕ 閉じる</button>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-label">終了条件モード</div>
+        <div class="seg-control">
+          <button id="modeTimeBtn" class="seg-btn active" type="button">時間指定</button>
+          <button id="modeRepsBtn" class="seg-btn" type="button">回数指定</button>
+        </div>
+      </div>
+
+      <div class="setting-group" id="timeGroup">
+        <div class="setting-row">
+          <span class="setting-label">1セットの時間</span>
+          <span class="setting-val" id="durationVal">30秒</span>
+        </div>
+        <input id="durationRange" type="range" min="10" max="120" step="5" value="30" />
+      </div>
+
+      <div class="setting-group" id="repsGroup" style="display:none;">
+        <div class="setting-row">
+          <span class="setting-label">1セットの点灯回数</span>
+          <span class="setting-val" id="repsVal">20回</span>
+        </div>
+        <input id="repsRange" type="range" min="5" max="60" step="5" value="20" />
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <span class="setting-label">点灯間隔（インターバル）</span>
+          <span class="setting-val" id="intervalVal">1.5秒</span>
+        </div>
+        <input id="intervalRange" type="range" min="0.5" max="5.0" step="0.1" value="1.5" />
+
+        <div class="setting-row" style="margin-top:8px;">
+          <span class="setting-label">ランダム揺らぎ（±0.3秒）</span>
+          <input id="jitterToggle" class="toggle" type="checkbox" checked />
+        </div>
+        <div class="setting-row" style="margin-top:8px;">
+          <span class="setting-label">同じ場所の連続点灯を避ける</span>
+          <input id="noRepeatToggle" class="toggle" type="checkbox" checked />
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <span class="setting-label">セット数</span>
+          <span class="setting-val" id="setsVal">3セット</span>
+        </div>
+        <input id="setsRange" type="range" min="1" max="10" step="1" value="3" />
+
+        <div class="setting-row" style="margin-top:8px;">
+          <span class="setting-label">セット間の休憩</span>
+          <span class="setting-val" id="restVal">15秒</span>
+        </div>
+        <input id="restRange" type="range" min="5" max="60" step="5" value="15" />
+      </div>
+
+      <p class="hint-text">
+        ※ 待機中にコートの各エリアをタップすると、そのエリアの有効／無効を切り替えられます。<br>
+        ※ iPhoneで音が出ない場合は、本体側面の消音スイッチ（マナーモード）を解除してください。
+      </p>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ===== 状態管理 =====
+      const state = {
+        mode: 'time',          // 'time' | 'reps'
+        duration: 30,          // 秒
+        reps: 20,              // 回
+        interval: 1.5,         // 秒
+        jitter: true,
+        noRepeat: true,
+        sets: 3,
+        rest: 15,
+        sound: true,
+        sizeMode: 0,           // 0:自動(1.0), 1:小(0.76), 2:中(0.88), 3:大(1.0)
+        enabledZones: [true, true, true, true, true, true],
+
+        running: false,
+        currentSet: 1,
+        litCount: 0,
+        lastZone: -1,
+        timeLeft: 30,
+        timers: [],
+        wakeLock: null
+      };
+
+      const sizePresets = [
+        { label: 'サイズ: 自動', scale: 1.0 },
+        { label: 'サイズ: 小', scale: 0.76 },
+        { label: 'サイズ: 中', scale: 0.88 },
+        { label: 'サイズ: 大', scale: 1.0 }
+      ];
+
+      // ===== DOM要素 =====
+      const stage = document.getElementById('stage');
+      const courtWrapper = document.getElementById('courtWrapper');
+      const zones = Array.from(document.querySelectorAll('.zone'));
+      const overlay = document.getElementById('overlay');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlayNum = document.getElementById('overlayNum');
+
+      const hudPrimaryLabel = document.getElementById('hudPrimaryLabel');
+      const hudPrimaryValue = document.getElementById('hudPrimaryValue');
+      const hudSetValue = document.getElementById('hudSetValue');
+      const hudCountValue = document.getElementById('hudCountValue');
+
+      const startBtn = document.getElementById('startBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const sizeBtn = document.getElementById('sizeBtn');
+      const settingsBtn = document.getElementById('settingsBtn');
+      const drawerBackdrop = document.getElementById('drawerBackdrop');
+      const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+
+      const modeTimeBtn = document.getElementById('modeTimeBtn');
+      const modeRepsBtn = document.getElementById('modeRepsBtn');
+      const timeGroup = document.getElementById('timeGroup');
+      const repsGroup = document.getElementById('repsGroup');
+
+      const durationRange = document.getElementById('durationRange');
+      const durationVal = document.getElementById('durationVal');
+      const repsRange = document.getElementById('repsRange');
+      const repsVal = document.getElementById('repsVal');
+      const intervalRange = document.getElementById('intervalRange');
+      const intervalVal = document.getElementById('intervalVal');
+      const jitterToggle = document.getElementById('jitterToggle');
+      const noRepeatToggle = document.getElementById('noRepeatToggle');
+      const setsRange = document.getElementById('setsRange');
+      const setsVal = document.getElementById('setsVal');
+      const restRange = document.getElementById('restRange');
+      const restVal = document.getElementById('restVal');
+      const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
+
+      // ===== Web Audio API（iOS Safari対応） =====
+      let audioCtx = null;
+      const zoneFreqs = [880, 932, 659, 698, 493, 523]; // 前＝高音、中＝中音、後＝低音
+
+      function unlockAudio() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        // iOS Safari用の無音バッファ再生でロック解除
+        try {
+          const buf = audioCtx.createBuffer(1, 1, 22050);
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(audioCtx.destination);
+          src.start(0);
+        } catch (_) {}
+      }
+
+      function playTone(freq, duration = 0.12, type = 'sine', volume = 0.28) {
+        if (!state.sound || !audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (_) {}
+      }
+
+      function playFinishSound() {
+        playTone(523, 0.12, 'triangle', 0.25);
+        setTimeout(() => playTone(659, 0.12, 'triangle', 0.25), 110);
+        setTimeout(() => playTone(784, 0.25, 'triangle', 0.28), 220);
+      }
+
+      // ===== 画面スリープ防止（Wake Lock API） =====
+      async function requestWakeLock() {
+        try {
+          if ('wakeLock' in navigator) {
+            state.wakeLock = await navigator.wakeLock.request('screen');
+          }
+        } catch (_) {}
+      }
+
+      function releaseWakeLock() {
+        try {
+          if (state.wakeLock) {
+            state.wakeLock.release();
+            state.wakeLock = null;
+          }
+        } catch (_) {}
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && state.running) {
+          requestWakeLock();
+        }
+      });
+
+      // ===== コート自動フィット計算（絶対に見切れない） =====
+      function fitCourt() {
+        const padX = 20;
+        const padY = 14;
+        const availW = Math.max(120, stage.clientWidth - padX);
+        const availH = Math.max(160, stage.clientHeight - padY);
+
+        // バドミントンハーフコートの見やすい縦横比（幅 : 高さ = 0.80 : 1）
+        const ratio = 0.80;
+        let targetW = availW;
+        let targetH = targetW / ratio;
+
+        if (targetH > availH) {
+          targetH = availH;
+          targetW = targetH * ratio;
+        }
+
+        const scale = sizePresets[state.sizeMode].scale;
+        courtWrapper.style.width = `${Math.floor(targetW * scale)}px`;
+        courtWrapper.style.height = `${Math.floor(targetH * scale)}px`;
+      }
+
+      const resizeObserver = new ResizeObserver(() => fitCourt());
+      resizeObserver.observe(stage);
+      window.addEventListener('orientationchange', () => setTimeout(fitCourt, 150));
+
+      // ===== 表示更新 =====
+      function formatTime(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      function updateHUD() {
+        if (state.mode === 'time') {
+          hudPrimaryLabel.textContent = '残り時間';
+          hudPrimaryValue.textContent = formatTime(state.running ? state.timeLeft : state.duration);
+        } else {
+          hudPrimaryLabel.textContent = '残り回数';
+          const remain = state.running ? Math.max(0, state.reps - state.litCount) : state.reps;
+          hudPrimaryValue.textContent = `${remain}回`;
+        }
+        hudSetValue.textContent = `${state.currentSet} / ${state.sets}`;
+        hudCountValue.textContent = `${state.litCount}`;
+      }
+
+      function clearLit() {
+        zones.forEach(z => z.classList.remove('lit'));
+      }
+
+      function clearAllTimers() {
+        state.timers.forEach(id => {
+          clearTimeout(id);
+          clearInterval(id);
+        });
+        state.timers = [];
+      }
+
+      function addTimeout(fn, ms) {
+        const id = setTimeout(fn, ms);
+        state.timers.push(id);
+        return id;
+      }
+
+      function addInterval(fn, ms) {
+        const id = setInterval(fn, ms);
+        state.timers.push(id);
+        return id;
+      }
+
+      // ===== トレーニングロジック =====
+      function pickNextZone() {
+        const activeIds = state.enabledZones
+          .map((en, idx) => (en ? idx : -1))
+          .filter(idx => idx !== -1);
+
+        if (activeIds.length === 0) return -1;
+        if (activeIds.length === 1) return activeIds[0];
+
+        let candidates = activeIds;
+        if (state.noRepeat && state.lastZone !== -1) {
+          candidates = activeIds.filter(id => id !== state.lastZone);
+        }
+        return candidates[Math.floor(Math.random() * candidates.length)];
+      }
+
+      function nextIntervalMs() {
+        let sec = state.interval;
+        if (state.jitter) {
+          sec += (Math.random() * 0.6) - 0.3;
+        }
+        return Math.max(350, Math.round(sec * 1000));
+      }
+
+      function triggerFlash() {
+        if (!state.running) return;
+        const idx = pickNextZone();
+        if (idx === -1) return;
+
+        clearLit();
+        zones[idx].classList.add('lit');
+        state.lastZone = idx;
+        state.litCount += 1;
+        playTone(zoneFreqs[idx], 0.13, 'sine', 0.3);
+        updateHUD();
+
+        const intervalMs = nextIntervalMs();
+        const litDuration = Math.min(Math.max(260, intervalMs * 0.62), 900);
+
+        addTimeout(() => {
+          if (state.running) clearLit();
+        }, litDuration);
+
+        if (state.mode === 'reps' && state.litCount >= state.reps) {
+          addTimeout(() => finishSet(), Math.min(700, intervalMs));
+          return;
+        }
+
+        addTimeout(() => triggerFlash(), intervalMs);
+      }
+
+      function runCountdown(label, seconds, onComplete) {
+        overlayTitle.textContent = label;
+        overlayNum.textContent = seconds;
+        overlay.classList.add('show');
+        playTone(660, 0.08, 'sine', 0.22);
+
+        let left = seconds;
+        const iv = addInterval(() => {
+          left -= 1;
+          if (left > 0) {
+            overlayNum.textContent = left;
+            playTone(660, 0.08, 'sine', 0.22);
+          } else {
+            clearInterval(iv);
+            overlay.classList.remove('show');
+            playTone(1046, 0.18, 'triangle', 0.3);
+            onComplete();
+          }
+        }, 1000);
+      }
+
+      function startSet() {
+        clearAllTimers();
+        clearLit();
+        state.lastZone = -1;
+        if (state.mode === 'reps') {
+          state.litCount = 0;
+        }
+        state.timeLeft = state.duration;
+        updateHUD();
+
+        runCountdown(`セット ${state.currentSet} 開始まで`, 3, () => {
+          if (!state.running) return;
+
+          if (state.mode === 'time') {
+            const endAt = Date.now() + state.duration * 1000;
+            addInterval(() => {
+              state.timeLeft = Math.max(0, (endAt - Date.now()) / 1000);
+              updateHUD();
+              if (state.timeLeft <= 0) {
+                finishSet();
+              }
+            }, 100);
+          }
+
+          triggerFlash();
+        });
+      }
+
+      function finishSet() {
+        clearAllTimers();
+        clearLit();
+
+        if (state.currentSet < state.sets) {
+          playFinishSound();
+          state.currentSet += 1;
+          updateHUD();
+          runCountdown(`休憩中（次: セット ${state.currentSet}）`, state.rest, () => {
+            if (state.running) startSet();
+          });
+        } else {
+          playFinishSound();
+          stopTraining(true);
+        }
+      }
+
+      function startTraining() {
+        if (!state.enabledZones.some(Boolean)) {
+          alert('少なくとも1つのエリアを有効にしてください。');
+          return;
+        }
+        unlockAudio();
+        requestWakeLock();
+
+        state.running = true;
+        state.currentSet = 1;
+        state.litCount = 0;
+        document.body.classList.add('is-running');
+        startBtn.textContent = 'ストップ';
+        startBtn.classList.add('running');
+        fitCourt();
+        startSet();
+      }
+
+      function stopTraining(completed = false) {
+        state.running = false;
+        clearAllTimers();
+        clearLit();
+        releaseWakeLock();
+        document.body.classList.remove('is-running');
+        startBtn.textContent = 'トレーニング開始';
+        startBtn.classList.remove('running');
+
+        if (completed) {
+          overlayTitle.textContent = '全セット完了！';
+          overlayNum.textContent = '✓';
+          overlay.classList.add('show');
+          addTimeout(() => {
+            overlay.classList.remove('show');
+            state.currentSet = 1;
+            updateHUD();
+          }, 1800);
+        } else {
+          overlay.classList.remove('show');
+          state.currentSet = 1;
+          updateHUD();
+        }
+        fitCourt();
+      }
+
+      // ===== イベント登録 =====
+      startBtn.addEventListener('click', () => {
+        if (state.running) {
+          stopTraining(false);
+        } else {
+          startTraining();
+        }
+      });
+
+      zones.forEach(zone => {
+        zone.addEventListener('click', () => {
+          if (state.running) return;
+          const id = Number(zone.dataset.id);
+          const activeCount = state.enabledZones.filter(Boolean).length;
+          if (state.enabledZones[id] && activeCount <= 1) return;
+          state.enabledZones[id] = !state.enabledZones[id];
+          zone.classList.toggle('disabled', !state.enabledZones[id]);
+        });
+      });
+
+      soundBtn.addEventListener('click', () => {
+        unlockAudio();
+        state.sound = !state.sound;
+        soundBtn.textContent = state.sound ? '🔊 ON' : '🔇 OFF';
+        soundBtn.classList.toggle('active', state.sound);
+        if (state.sound) playTone(880, 0.08, 'sine', 0.2);
+      });
+
+      sizeBtn.addEventListener('click', () => {
+        state.sizeMode = (state.sizeMode + 1) % sizePresets.length;
+        sizeBtn.textContent = sizePresets[state.sizeMode].label;
+        fitCourt();
+      });
+
+      // ドロワー開閉
+      settingsBtn.addEventListener('click', () => {
+        if (state.running) stopTraining(false);
+        drawerBackdrop.classList.add('open');
+      });
+      closeDrawerBtn.addEventListener('click', () => drawerBackdrop.classList.remove('open'));
+      drawerBackdrop.addEventListener('click', (e) => {
+        if (e.target === drawerBackdrop) drawerBackdrop.classList.remove('open');
+      });
+
+      // 設定入力
+      function setMode(mode) {
+        state.mode = mode;
+        modeTimeBtn.classList.toggle('active', mode === 'time');
+        modeRepsBtn.classList.toggle('active', mode === 'reps');
+        timeGroup.style.display = mode === 'time' ? '' : 'none';
+        repsGroup.style.display = mode === 'reps' ? '' : 'none';
+        updateHUD();
+      }
+      modeTimeBtn.addEventListener('click', () => setMode('time'));
+      modeRepsBtn.addEventListener('click', () => setMode('reps'));
+
+      durationRange.addEventListener('input', () => {
+        state.duration = Number(durationRange.value);
+        durationVal.textContent = `${state.duration}秒`;
+        updateHUD();
+      });
+
+      repsRange.addEventListener('input', () => {
+        state.reps = Number(repsRange.value);
+        repsVal.textContent = `${state.reps}回`;
+        updateHUD();
+      });
+
+      intervalRange.addEventListener('input', () => {
+        state.interval = Number(intervalRange.value);
+        intervalVal.textContent = `${state.interval.toFixed(1)}秒`;
+        presetBtns.forEach(b => b.classList.remove('selected'));
+      });
+
+      jitterToggle.addEventListener('change', () => {
+        state.jitter = jitterToggle.checked;
+        presetBtns.forEach(b => b.classList.remove('selected'));
+      });
+
+      noRepeatToggle.addEventListener('change', () => {
+        state.noRepeat = noRepeatToggle.checked;
+      });
+
+      setsRange.addEventListener('input', () => {
+        state.sets = Number(setsRange.value);
+        setsVal.textContent = `${state.sets}セット`;
+        updateHUD();
+      });
+
+      restRange.addEventListener('input', () => {
+        state.rest = Number(restRange.value);
+        restVal.textContent = `${state.rest}秒`;
+      });
+
+      // プリセット
+      const presets = {
+        basic: { interval: 2.5, jitter: false },
+        reaction: { interval: 1.5, jitter: true },
+        hard: { interval: 1.0, jitter: true }
+      };
+
+      presetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = presets[btn.dataset.preset];
+          state.interval = p.interval;
+          state.jitter = p.jitter;
+          intervalRange.value = p.interval;
+          intervalVal.textContent = `${p.interval.toFixed(1)}秒`;
+          jitterToggle.checked = p.jitter;
+          presetBtns.forEach(b => b.classList.toggle('selected', b === btn));
+        });
+      });
+
+      // 初期化
+      updateHUD();
+      fitCourt();
+    })();
+  </script>
+
+  <!-- PWA Service Worker 登録 -->
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
